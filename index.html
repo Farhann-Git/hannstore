@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>HANNSTORE</title>
+  <title>HANNSTORE — Kalkulator Jualan 3D</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -633,21 +633,54 @@
       else element.classList.add('text-white');
     }
 
+    function getHistoryTotals() {
+      const totals = {
+        evo: { omzet: 0, rf: 0, laba: 0 },
+        runic: { omzet: 0, rf: 0, laba: 0 }
+      };
+      historyList.forEach((row) => {
+        const key = row.item === 'Evo' ? 'evo' : 'runic';
+        totals[key].omzet += Number(row.omzet) || 0;
+        totals[key].rf += Number(row.rf) || 0;
+        totals[key].laba += Number(row.laba) || 0;
+      });
+      return totals;
+    }
+
     function renderCalculator() {
       const s = getCalcState();
+      const saved = getHistoryTotals();
 
-      el('kpi-omzet').textContent = formatRp(s.total.omzet);
-      el('kpi-omzet-sub').textContent = `Evo ${formatRp(s.evo.omzet)} • Runic ${formatRp(s.runic.omzet)}`;
+      // Gabungkan riwayat tersimpan + input aktif agar KPI, Analisis & Grafik tetap terakumulasi
+      const aggEvo = {
+        omzet: saved.evo.omzet + s.evo.omzet,
+        rf: saved.evo.rf + s.evo.rf,
+        laba: saved.evo.laba + s.evo.laba
+      };
+      const aggRunic = {
+        omzet: saved.runic.omzet + s.runic.omzet,
+        rf: saved.runic.rf + s.runic.rf,
+        laba: saved.runic.laba + s.runic.laba
+      };
+      const aggTotalOmzet = aggEvo.omzet + aggRunic.omzet;
+      const aggTotalRf = aggEvo.rf + aggRunic.rf;
+      const aggTotalLaba = aggTotalOmzet - aggTotalRf;
+      const aggTotalMargin = aggTotalOmzet > 0 ? (aggTotalLaba / aggTotalOmzet) * 100 : 0;
 
-      el('kpi-redfinger').textContent = formatRp(s.total.rf);
-      el('kpi-redfinger-sub').textContent = `Evo ${formatRp(s.evo.rf)} • Runic ${formatRp(s.runic.rf)}`;
+      // KPI Summary (akumulasi)
+      el('kpi-omzet').textContent = formatRp(aggTotalOmzet);
+      el('kpi-omzet-sub').textContent = `Evo ${formatRp(aggEvo.omzet)} • Runic ${formatRp(aggRunic.omzet)}`;
+
+      el('kpi-redfinger').textContent = formatRp(aggTotalRf);
+      el('kpi-redfinger-sub').textContent = `Evo ${formatRp(aggEvo.rf)} • Runic ${formatRp(aggRunic.rf)}`;
 
       const kpiLabaEl = el('kpi-laba');
-      kpiLabaEl.textContent = formatRp(s.total.laba);
-      updateProfitStyle(kpiLabaEl, s.total.laba);
+      kpiLabaEl.textContent = formatRp(aggTotalLaba);
+      updateProfitStyle(kpiLabaEl, aggTotalLaba);
 
-      el('kpi-margin').textContent = `${s.total.margin.toFixed(1)}%`;
+      el('kpi-margin').textContent = `${aggTotalMargin.toFixed(1)}%`;
 
+      // Kartu Input Evo & Runic (hanya menampilkan input aktif saat ini)
       el('evo-omzet-badge').textContent = formatRp(s.evo.omzet);
       el('evo-rf-badge').textContent = `- ${formatRp(s.evo.rf)}`;
       const evoProfitEl = el('evo-profit');
@@ -663,28 +696,28 @@
       el('runic-margin-text').textContent = `Margin ${s.runic.margin.toFixed(1)}%`;
 
       const clamp = (v) => Math.max(0, Math.min(100, v));
-      const evoShare = s.total.omzet > 0 ? (s.evo.omzet / s.total.omzet) * 100 : 0;
-      const runicShare = s.total.omzet > 0 ? (s.runic.omzet / s.total.omzet) * 100 : 0;
-      const rfRatio = s.total.omzet > 0 ? (s.total.rf / s.total.omzet) * 100 : 0;
+      const evoShare = aggTotalOmzet > 0 ? (aggEvo.omzet / aggTotalOmzet) * 100 : 0;
+      const runicShare = aggTotalOmzet > 0 ? (aggRunic.omzet / aggTotalOmzet) * 100 : 0;
+      const rfRatio = aggTotalOmzet > 0 ? (aggTotalRf / aggTotalOmzet) * 100 : 0;
 
-      el('bar-kpi-omzet').style.width = `${s.total.omzet > 0 ? 100 : 0}%`;
+      el('bar-kpi-omzet').style.width = `${aggTotalOmzet > 0 ? 100 : 0}%`;
       el('bar-kpi-rf').style.width = `${clamp(rfRatio)}%`;
-      el('bar-kpi-laba').style.width = `${clamp(s.total.margin)}%`;
-      el('bar-kpi-margin').style.width = `${clamp(s.total.margin)}%`;
+      el('bar-kpi-laba').style.width = `${clamp(aggTotalMargin)}%`;
+      el('bar-kpi-margin').style.width = `${clamp(aggTotalMargin)}%`;
       el('bar-evo-margin').style.width = `${clamp(s.evo.margin)}%`;
       el('bar-runic-margin').style.width = `${clamp(s.runic.margin)}%`;
 
-      // Tech section bars
+      // Analisis Performa (akumulasi)
       el('tech-evo-pct').textContent = `${evoShare.toFixed(0)}%`;
       el('tech-evo-bar').style.width = `${clamp(evoShare)}%`;
       el('tech-runic-pct').textContent = `${runicShare.toFixed(0)}%`;
       el('tech-runic-bar').style.width = `${clamp(runicShare)}%`;
       el('tech-rf-pct').textContent = `${rfRatio.toFixed(0)}%`;
       el('tech-rf-bar').style.width = `${clamp(rfRatio)}%`;
-      el('tech-laba-pct').textContent = `${s.total.margin.toFixed(0)}%`;
-      el('tech-laba-bar').style.width = `${clamp(s.total.margin)}%`;
+      el('tech-laba-pct').textContent = `${aggTotalMargin.toFixed(0)}%`;
+      el('tech-laba-bar').style.width = `${clamp(aggTotalMargin)}%`;
 
-      updateChart(s);
+      updateChart({ evo: aggEvo, runic: aggRunic });
     }
 
     function initChart() {
@@ -926,6 +959,7 @@
         const id = btn.dataset.deleteId;
         historyList = historyList.filter((r) => r.id !== id);
         saveHistory();
+        renderCalculator();
         renderHistory();
         showToast('Catatan dihapus');
       });
@@ -947,6 +981,7 @@
       el('btn-confirm-clear').addEventListener('click', () => {
         historyList = [];
         saveHistory();
+        renderCalculator();
         renderHistory();
         el('confirm-modal').classList.add('hidden');
         el('confirm-modal').classList.remove('flex');
